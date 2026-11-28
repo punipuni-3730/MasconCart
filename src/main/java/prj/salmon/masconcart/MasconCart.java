@@ -27,6 +27,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import com.bergerkiller.bukkit.tc.properties.standard.type.SignSkipOptions;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -81,10 +83,8 @@ public class MasconCart extends JavaPlugin implements Listener {
         updateTask = Bukkit.getScheduler().runTaskTimer(this, this::tickUpdate, 0L, TICK_INTERVAL);
         getLogger().info("MasconCart enabled (prj.salmon.masconcart)");
 
-        for (String uuidStr : getConfig().getStringList("disabledPlayers")) {
-            try {
-                masconDisabled.put(UUID.fromString(uuidStr), true);
-            } catch (IllegalArgumentException ignored) {}
+        for (UUID id : DisabledPlayersStore.load(new File(getDataFolder(), "config.yml"))) {
+            masconDisabled.put(id, true);
         }
 
         Objects.requireNonNull(getCommand("mascon")).setExecutor((sender, command, label, args) -> {
@@ -115,12 +115,16 @@ public class MasconCart extends JavaPlugin implements Listener {
     }
 
     private void updateConfigDisabledList() {
-        java.util.List<String> list = new java.util.ArrayList<>();
-        for (UUID uuid : masconDisabled.keySet()) {
-            list.add(uuid.toString());
+        File configFile = new File(getDataFolder(), "config.yml");
+        try {
+            DisabledPlayersStore.save(configFile, masconDisabled.keySet());
+        } catch (IOException e) {
+            getLogger().warning("Failed to save disabledPlayers to config.yml: " + e.getMessage());
+            return;
         }
-        getConfig().set("disabledPlayers", list);
-        saveConfig();
+        // Keep the in-memory config in sync with the file now on disk, so the
+        // values read from it (and any later save) match what an operator sees.
+        reloadConfig();
     }
 
     @Override
