@@ -40,7 +40,6 @@ public class MasconCart extends JavaPlugin implements Listener {
     private static final long TICK_INTERVAL = 2L;
     private static final double MAX_SPEED = MasconMotionProfile.MAX_SPEED;
     private static final double STOP_THRESHOLD_SPEED = 0.0025;
-    private static final String USE_PERMISSION = "masconcart.use";
 
     private final Map<UUID, Boolean> masconDisabled = new HashMap<>();
 
@@ -58,16 +57,11 @@ public class MasconCart extends JavaPlugin implements Listener {
     private final Map<UUID, Long> lastClickTime = new HashMap<>();
 
     private BukkitTask updateTask;
-    private MasconTrainPolicy trainPolicy;
 
     @Override
     public void onEnable() {
 
         saveDefaultConfig();
-        // A config written by an older version has no takeover section, so these defaults must keep today's driving.
-        trainPolicy = new MasconTrainPolicy(
-                getConfig().getBoolean("takeover.requireTag", false),
-                getConfig().getString("takeover.tag", MasconTrainPolicy.DEFAULT_TAKEOVER_TAG));
 
         ProtocolManager protocolManager = ProtocolLibrary.getProtocolManager();
 
@@ -165,7 +159,7 @@ public class MasconCart extends JavaPlugin implements Listener {
         boolean prevB = lastBackward.getOrDefault(id, false);
         boolean prevJump = lastJumpPressed.getOrDefault(id, false);
 
-        if (!masconDisabled.getOrDefault(id, false) && togglePressed && !prevToggle && p.hasPermission(USE_PERMISSION)) {
+        if (!masconDisabled.getOrDefault(id, false) && togglePressed && !prevToggle) {
             long now = System.currentTimeMillis();
             long last = lastToggle.getOrDefault(id, 0L);
             if (now - last > TOGGLE_COOLDOWN_MS) {
@@ -178,11 +172,6 @@ public class MasconCart extends JavaPlugin implements Listener {
                 }
                 if (newMode && isControlled(group)) {
                     p.sendMessage("§c[Mascon] この列車は他のプレイヤーが操作中です");
-                    lastTogglePressed.put(id, true);
-                    return;
-                }
-                if (newMode && !canTakeOver(group)) {
-                    p.sendMessage("§c[Mascon] この列車はマスコンで操作できません");
                     lastTogglePressed.put(id, true);
                     return;
                 }
@@ -224,7 +213,7 @@ public class MasconCart extends JavaPlugin implements Listener {
             }
 
             if (forwardPressed && !prevF) {
-                if (level < 7) {
+                if (level < MasconMotionProfile.MAX_POWER_NOTCH) {
                     level++;
                     notchLevel.put(id, level);
                 }
@@ -265,10 +254,6 @@ public class MasconCart extends JavaPlugin implements Listener {
     private boolean isPlayerCart(MinecartMember<?> member) {
         var entity = member.getEntity();
         return entity != null && MasconTrainPolicy.isPlayerCart(entity.getEntity().getScoreboardTags());
-    }
-
-    private boolean canTakeOver(MinecartGroup group) {
-        return trainPolicy.allowsTakeover(group.stream().allMatch(this::isPlayerCart), group.getProperties().getTags());
     }
 
     /** TrainCarts trains keep their group and properties; a player cart linked to one leaves it on its own. */
@@ -398,12 +383,6 @@ public class MasconCart extends JavaPlugin implements Listener {
             if (group == null || group.isEmpty()) continue;
 
             boolean masconOn = masconMode.getOrDefault(id, false);
-
-            // The permission can be taken away while driving.
-            if (masconOn && !p.hasPermission(USE_PERMISSION)) {
-                stopMascon(id);
-                continue;
-            }
 
             if (masconOn) {
                 // A movement-controlling action makes powered rails skip both boosting and braking.

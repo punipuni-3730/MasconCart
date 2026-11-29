@@ -27,17 +27,17 @@ class DisabledPlayersStoreTest {
         Files.writeString(configFile.toPath(), String.join("\n",
                 "disabledPlayers:",
                 "  - '" + kept + "'",
-                "takeover:",
-                "  requireTag: true",
-                "  tag: mascon",
+                "custom:",
+                "  enabled: true",
+                "  label: example",
                 ""));
 
         DisabledPlayersStore.save(configFile, Set.of(kept, added));
 
         YamlConfiguration reloaded = YamlConfiguration.loadConfiguration(configFile);
-        assertTrue(reloaded.getBoolean("takeover.requireTag"),
+        assertTrue(reloaded.getBoolean("custom.enabled"),
                 "an on-disk edit to another key must survive saving the disabled list");
-        assertEquals("mascon", reloaded.getString("takeover.tag"));
+        assertEquals("example", reloaded.getString("custom.label"));
         assertEquals(Set.of(kept, added), Set.copyOf(DisabledPlayersStore.load(configFile)));
     }
 
